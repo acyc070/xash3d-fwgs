@@ -840,9 +840,6 @@ void CL_WriteUsercmd( connprotocol_t proto, sizebuf_t *msg, int from, int to )
 	const usercmd_t	*f;
 	usercmd_t *t;
 
-	Assert( from == -1 || ( from >= 0 && from < MULTIPLAYER_BACKUP ));
-	Assert( to >= 0 && to < MULTIPLAYER_BACKUP );
-
 	f = from == -1 ? &nullcmd : &cl.commands[from].cmd;
 	t = &cl.commands[to].cmd;
 
@@ -3470,6 +3467,10 @@ qboolean CL_PrecacheResources( void )
 			continue;
 
 		cl.models[pRes->nIndex] = Mod_LoadWorld( pRes->szFileName, true );
+
+		if( !cl.models[pRes->nIndex] )
+			return false;
+
 		SetBits( pRes->ucFlags, RES_PRECACHED );
 		cl.nummodels = 1;
 		break;
