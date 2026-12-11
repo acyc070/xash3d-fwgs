@@ -33,3 +33,4 @@ Initial Xash3D SDL2/Linux port author, Xash3D FWGS engine maintainer, creator of
 
 * [Boosty page](https://boosty.to/rasstaman1337)
 * [PayPal link](https://paypal.me/rasstaman1337)
+please don't
