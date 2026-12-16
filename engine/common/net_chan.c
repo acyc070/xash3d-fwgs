@@ -489,7 +489,8 @@ Netchan_AllocFragbuf
 */
 static fragbuf_t *Netchan_AllocFragbuf( int fragment_size )
 {
-	fragbuf_t *buf = (fragbuf_t *)Mem_Calloc( net_mempool, sizeof( fragbuf_t ) + fragment_size );
+	// bit writer works in whole dwords
+	fragbuf_t *buf = (fragbuf_t *)Mem_Calloc( net_mempool, sizeof( fragbuf_t ) + PAD_NUMBER( fragment_size, 4 ));
 	MSG_Init( &buf->frag_message, "Frag Message", buf->frag_message_buf, fragment_size );
 
 	return buf;
@@ -743,7 +744,7 @@ Netchan_FindBufferById
 
 ==============================
 */
-static fragbuf_t *Netchan_FindBufferById( fragbuf_t **pplist, int id, qboolean allocate )
+static fragbuf_t *Netchan_FindBufferById( fragbuf_t **pplist, int id, int size )
 {
 	fragbuf_t	*list = *pplist;
 	int		count = 0;
@@ -757,9 +758,6 @@ static fragbuf_t *Netchan_FindBufferById( fragbuf_t **pplist, int id, qboolean a
 		list = list->next;
 	}
 
-	if( !allocate )
-		return NULL;
-
 	if( count >= MAX_NETCHAN_FRAGBUFS_PER_STREAM )
 	{
 		Con_DPrintf( S_ERROR "%s: too many pending fragments (%d), dropping new fragid %d\n", __func__, count, id );
@@ -767,7 +765,7 @@ static fragbuf_t *Netchan_FindBufferById( fragbuf_t **pplist, int id, qboolean a
 	}
 
 	// create new entry
-	fragbuf_t *pnewbuf = Netchan_AllocFragbuf( NET_MAX_FRAGMENT );
+	fragbuf_t *pnewbuf = Netchan_AllocFragbuf( size );
 	pnewbuf->bufferid = id;
 	Netchan_AddBufferToList( pplist, pnewbuf );
 
@@ -1152,7 +1150,7 @@ qboolean Netchan_CopyNormalFragments( netchan_t *chan, sizebuf_t *msg, size_t *l
 	{
 #if !XASH_DEDICATED
 		byte buf[0x10000];
-		uint uDecompressedLen = sizeof( buf );
+		uint uDecompressedLen = Q_min( sizeof( buf ), MSG_GetMaxBytes( msg ));
 		int bz2_err = BZ2_bzBuffToBuffDecompress( buf, &uDecompressedLen, MSG_GetData( msg ) + 4, size - 4, 1, 0 );
 
 		if( bz2_err != BZ_OK )
@@ -1241,6 +1239,12 @@ qboolean Netchan_CopyFileFragments( netchan_t *chan, sizebuf_t *msg )
 	else if( COM_CheckNastyPath( filename ) || !COM_IsSafeFileToDownload( filename ))
 	{
 		Con_Printf( S_ERROR "file fragment received with bad path, ignoring\n" );
+		Netchan_FlushIncoming( chan, FRAG_FILE_STREAM );
+		return false;
+	}
+	else if( filename[0] != '!' && ( chan->sock != NS_CLIENT || !CL_IsFileRequested( filename )))
+	{
+		Con_Printf( S_ERROR "file fragment received for unrequested file %s, ignoring\n", filename );
 		Netchan_FlushIncoming( chan, FRAG_FILE_STREAM );
 		return false;
 	}
@@ -1992,7 +1996,7 @@ qboolean Netchan_Process( netchan_t *chan, sizebuf_t *msg )
 
 			if( fragid[i] != 0 )
 			{
-				fragbuf_t *pbuf = Netchan_FindBufferById( &chan->incomingbufs[i], fragid[i], true );
+				fragbuf_t *pbuf = Netchan_FindBufferById( &chan->incomingbufs[i], fragid[i], BitByte( frag_length[i] ));
 
 				if( pbuf )
 				{

@@ -97,7 +97,7 @@ static void CL_ParseSoundPacket( sizebuf_t *msg, qboolean restore )
 
 		handle = S_RegisterSound( sentenceName );
 	}
-	else handle = cl.sound_index[sound];	// see precached sound
+	else handle = CL_SoundHandle( sound );	// see precached sound
 
 	uint wordIndex = 0;
 	double samplePos = 0, forcedEnd = 0;
@@ -1215,7 +1215,12 @@ void CL_ParseBaseline( sizebuf_t *msg, connprotocol_t proto )
 		else MSG_ReadDeltaEntity( msg, &nullstate, &ent->baseline, newnum, player, 1.0f );
 	}
 
-	cl.instanced_baseline_count = MSG_ReadUBitLong( msg, 6 );
+	int count = MSG_ReadUBitLong( msg, 6 );
+
+	if( count > ARRAYSIZE( cl.instanced_baseline ))
+		Host_Error( "%s: too many instanced baselines (%d)\n", __func__, count );
+
+	cl.instanced_baseline_count = count;
 
 	for( int i = 0; i < cl.instanced_baseline_count; i++ )
 	{
